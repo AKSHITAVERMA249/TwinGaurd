@@ -1,0 +1,76 @@
+{
+  "name": "TwinGuard Critical Alert Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "twinguard-alert",
+        "responseMode": "onReceived"
+      },
+      "id": "webhook-1",
+      "name": "TwinGuard Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.level}}",
+              "operation": "equals",
+              "value2": "CRITICAL"
+            }
+          ]
+        }
+      },
+      "id": "if-critical",
+      "name": "IF level == CRITICAL",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "={{$env.TELEGRAM_CHAT_ID}}",
+        "text": "=[TwinGuard CRITICAL] {{$json.body.asset_id}} | {{$json.body.part_id}}.{{$json.body.sensor_id}} = {{$json.body.value}} {{$json.body.unit}} (thr {{$json.body.threshold}} {{$json.body.unit}})\nReason: {{$json.body.reason}}\n{{$json.body.summary}}"
+      },
+      "id": "telegram-1",
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [740, 220]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "operator@example.com",
+        "subject": "=[TwinGuard CRITICAL] {{$json.body.asset_id}} {{$json.body.part_id}}",
+        "text": "={{$json.body.summary}}"
+      },
+      "id": "email-1",
+      "name": "Optional Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [740, 400],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "TwinGuard Webhook": {
+      "main": [[{"node": "IF level == CRITICAL", "type": "main", "index": 0}]]
+    },
+    "IF level == CRITICAL": {
+      "main": [
+        [
+          {"node": "Telegram Alert", "type": "main", "index": 0},
+          {"node": "Optional Email Alert", "type": "main", "index": 0}
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {}
+}

@@ -58,3 +58,31 @@ Per the TwinGuard Honesty Rule, no unverified constants, limits, or ratios are t
 | `r1_pd_max, r1_low, r1_high` | `0.1, 0.1, 1.0` | ratio | IEC 60599:2015 Table 1 |
 | `r2_low, r2_mid, r2_high` | `0.1, 0.6, 1.0` | ratio | IEC 60599:2015 Table 1 |
 | `r5_low, r5_mid, r5_high` | `0.2, 1.0, 4.0` | ratio | IEC 60599:2015 Table 1 |
+
+
+## 5. Phase 2 Asset & Data-Layer Constants (`backend/assets/transformer.py`, `backend/fetcher.py`, `backend/replay.py`)
+
+| Constant / Limit | Placeholder Value | Unit | Standard / Source to Verify |
+| --- | --- | --- | --- |
+| `ambient_temp` warn / crit | `45.0 / 50.0` (hyst `1.0`) | degC | IEC 60076-1 normal/max ambient air temperature |
+| `load_pu` warn / crit | `1.0 / 1.2` (hyst `0.05`) | p.u. | IEC 60076-7 normal cyclic / emergency loading |
+| `ground_current` warn / crit | `0.5 / 2.0` (hyst `0.05`) | A | IEEE C57.143 / utility core ground current limit |
+| `core_temp` warn / crit | `95.0 / 115.0` (hyst `2.0`) | degC | IEC 60076-7 core surface limit |
+| `winding_lv_temp` warn / crit | `92.0 / 115.0` (hyst `2.0`) | degC | IEC 60076-7 winding hot-spot limit |
+| `bushing_*_tan_delta` warn / crit | `0.7 / 1.0` (hyst `0.05`) | % | IEC 60137 / IEEE C57.19.01 condenser bushing tan-delta |
+| `radiator_inlet_temp` warn / crit | `85.0 / 105.0` (hyst `2.0`) | degC | IEC 60076-7 top-oil limit |
+| `radiator_outlet_temp` warn / crit | `75.0 / 95.0` (hyst `2.0`) | degC | IEC 60076-7 bottom-oil limit |
+| `conservator_oil_level` warn / crit | `85.0 / 95.0` (hyst `2.0`) | % | Manufacturer OLI dial high-level alarm |
+| `ch4 / c2h4 / c2h6 / co / co2` warn & crit | `120/400`, `50/200`, `65/150`, `350/1000`, `2500/10000` | ppm | IEEE C57.104-2019 Table 1 |
+| `buchholz_gas` warn / crit | `50.0 / 200.0` (hyst `5.0`) | mL | IEC 60076-22 / Buchholz relay alarm volume |
+| `oltc_motor_current` warn / crit | `6.0 / 9.0` (hyst `0.3`) | A | OLTC drive motor nameplate |
+| `NESO demand -> K` proxy band | `20000..50000 MW -> 0.4..1.1` | p.u. | Public GB demand proxy mapping (non-physical) |
+| `ETDataset nominal_hufl` | `20.0` | MVA/unit | ETT transformer load normalization factor |
+
+
+## 6. Phase 6A Rule-Based Action Guidance (`backend/explain.py`)
+
+All recommended actions in `RECOMMENDED_ACTIONS` are conservative operator prompts keyed by deterministic `reason_code`, marked `TODO-VERIFY` against their governing standards:
+- Thermal actions (`TANK_TOP_OIL_TEMP_*`, `WINDING_HOTSPOT_TEMP_*`, `WINDING_AGEING_RATE_*`): `TODO-VERIFY: IEC 60076-7:2018`
+- DGA actions (`OIL_CONSERVATOR_*`, `DGA_FAULT_*`): `TODO-VERIFY: IEC 60599:2015 / IEEE C57.104-2019`
+- Bushing PD actions (`BUSHING_HV_PD_APPARENT_CHARGE_*`): `TODO-VERIFY: IEC 60270 / IEC 60137`

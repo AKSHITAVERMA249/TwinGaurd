@@ -1,0 +1,164 @@
+{
+  "schemaVersion": "1.2",
+  "sourceCoordinates": "node-local coordinates in the retained source part basis for mesh parts; tank_bbox_fraction (0-1 fractions of tank world bbox) for procedural parts",
+  "parts": [
+    {
+      "id": "tank",
+      "label": "Main tank",
+      "nodeName": "tank",
+      "procedural": false,
+      "anchor": [-40.812, 86.863, -17.811],
+      "signalKey": null
+    },
+    {
+      "id": "radiator_bank",
+      "label": "Radiator bank",
+      "nodeName": "radiator_bank",
+      "procedural": false,
+      "anchor": [-55.0, 48.0, 0.0],
+      "signalKey": null
+    },
+    {
+      "id": "conservator",
+      "label": "Conservator",
+      "nodeName": "conservator",
+      "procedural": false,
+      "anchor": [-45.2, 106.0, 24.1],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_lv_1",
+      "label": "LV Bushing Phase a",
+      "nodeName": "bushing_01",
+      "procedural": false,
+      "anchor": [-20.44, 98.0, 13.55],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_lv_2",
+      "label": "LV Bushing Phase b",
+      "nodeName": "bushing_02",
+      "procedural": false,
+      "anchor": [-6.71, 98.0, 13.55],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_lv_3",
+      "label": "LV Bushing Phase c",
+      "nodeName": "bushing_03",
+      "procedural": false,
+      "anchor": [6.4, 98.0, 13.55],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_lv_neutral",
+      "label": "LV Neutral Bushing",
+      "nodeName": "bushing_04",
+      "procedural": false,
+      "decorative": true,
+      "monitored": false,
+      "anchor": [18.1, 94.5, 13.55],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_hv_1",
+      "label": "HV Bushing Phase A",
+      "nodeName": "bushing_05",
+      "procedural": false,
+      "anchor": [-14.44, 100.0, -11.99],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_hv_2",
+      "label": "HV Bushing Phase B",
+      "nodeName": "bushing_06",
+      "procedural": false,
+      "anchor": [1.24, 100.0, -11.99],
+      "signalKey": null
+    },
+    {
+      "id": "bushing_hv_3",
+      "label": "HV Bushing Phase C",
+      "nodeName": null,
+      "procedural": true,
+      "cloneOf": "bushing_06",
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.7054, 0.7909, 0.2601],
+      "offsetFraction": [0.1583, 0.0, 0.0],
+      "worldOffset": [0.1568, 0.0, 0.0],
+      "worldAnchor": [0.1692, 0.9378, -0.1199],
+      "signalKey": null
+    },
+    {
+      "id": "site",
+      "label": "Substation Site",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.5, 0.0, 0.5],
+      "signalKey": null
+    },
+    {
+      "id": "core",
+      "label": "Magnetic Core",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.5, 0.45, 0.5],
+      "sizeFraction": [0.65, 0.7, 0.45],
+      "signalKey": null
+    },
+    {
+      "id": "winding_hv",
+      "label": "HV Winding (33 kV)",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.5, 0.48, 0.35],
+      "sizeFraction": [0.68, 0.62, 0.28],
+      "signalKey": null
+    },
+    {
+      "id": "winding_lv",
+      "label": "LV Winding (11 kV)",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.5, 0.48, 0.65],
+      "sizeFraction": [0.64, 0.58, 0.24],
+      "signalKey": null
+    },
+    {
+      "id": "fans",
+      "label": "Cooling Fans",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.5, 0.45, 1.18],
+      "sizeFraction": [0.6, 0.4, 0.12],
+      "signalKey": null
+    },
+    {
+      "id": "buchholz",
+      "label": "Buchholz Relay",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [0.18, 0.96, 0.5],
+      "sizeFraction": [0.1, 0.08, 0.1],
+      "signalKey": null
+    },
+    {
+      "id": "oltc",
+      "label": "On-Load Tap Changer",
+      "nodeName": null,
+      "procedural": true,
+      "anchorSpace": "tank_bbox_fraction",
+      "anchor": [1.04, 0.55, 0.5],
+      "sizeFraction": [0.14, 0.45, 0.3],
+      "signalKey": null
+    }
+  ],
+  "anchorNotes": "Mesh parts use node-local exterior anchors; procedural parts use tank_bbox_fraction (0-1 fractions of the tank world bounding box). bushing_hv_3 clones bushing_06 with offsetFraction [0.1583, 0, 0] (worldOffset 0.1568).",
+  "selectionNotes": "Each mesh part is a separate glTF mesh node under the preserved source transform hierarchy. Procedural parts are rendered as Three.js meshes/groups or instanced clones."
+}

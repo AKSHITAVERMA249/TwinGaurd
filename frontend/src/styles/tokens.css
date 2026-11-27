@@ -1,0 +1,20 @@
+:root {
+  --bg-canvas: #0e1216;
+  --bg-panel: #12171d;
+  --bg-surface: #171d24;
+  --bg-hover: #1e2630;
+  --border: #28313d;
+  --border-strong: #394656;
+
+  --text-primary: #e5ecf2;
+  --text-secondary: #98a4b3;
+  --text-muted: #6b7785;
+
+  --status-normal: #22c55e;
+  --status-warning: #d97706;
+  --status-critical: #dc2626;
+  --focus-accent: #cbd5e1;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+}
