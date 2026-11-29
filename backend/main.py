@@ -523,9 +523,9 @@ def create_app(
     dist_dir = Path(__file__).resolve().parent.parent / "frontend" / "dist"
     index_html = dist_dir / "index.html"
     if index_html.exists():
-        assets_dir = dist_dir / "assets"
-        if assets_dir.exists():
-            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+        static_dir = dist_dir / "static"
+        if static_dir.exists():
+            app.mount("/static", StaticFiles(directory=str(static_dir)), name="frontend-static")
         models_dir = dist_dir / "models"
         if models_dir.exists():
             app.mount("/models", StaticFiles(directory=str(models_dir)), name="frontend-models")
