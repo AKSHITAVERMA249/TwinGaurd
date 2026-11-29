@@ -73,39 +73,75 @@ class LiveDataFetcher:
         return self.k_min + norm_clamped * (self.k_max - self.k_min)
 
     async def _fetch_open_meteo(self, client: httpx.AsyncClient) -> float:
-        params = {
+        params: dict[str, Any] = {
             "latitude": self.latitude,
             "longitude": self.longitude,
             "current": "temperature_2m",
         }
+        api_key = os.getenv("OPEN_METEO_API_KEY", "").strip()
+        if api_key:
+            params["apikey"] = api_key
+        headers = {"User-Agent": "TwinGuard/1.0"}
         try:
-            resp = await client.get(self.DEFAULT_OPEN_METEO_URL, params=params, timeout=self.timeout_s)
+            resp = await client.get(
+                self.DEFAULT_OPEN_METEO_URL,
+                params=params,
+                headers=headers,
+                timeout=self.timeout_s,
+            )
             resp.raise_for_status()
             data: dict[str, Any] = resp.json()
             temp = data["current"]["temperature_2m"]
             return float(temp)
-        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
-            raise LiveFetchError(f"Open-Meteo fetch failed: {exc}") from exc
+        except Exception as exc:
+            logger.warning("Open-Meteo fetch failed (%s); attempting wttr.in fallback", exc)
+            return await self._fetch_wttr_in(client, primary_error=str(exc))
+
+    async def _fetch_wttr_in(self, client: httpx.AsyncClient, primary_error: str = "") -> float:
+        url = f"https://wttr.in/{self.latitude},{self.longitude}?format=j1"
+        headers = {"User-Agent": "curl/8.0.0"}
+        try:
+            resp = await client.get(url, headers=headers, timeout=self.timeout_s)
+            resp.raise_for_status()
+            data = resp.json()
+            curr = data.get("current_condition", [{}])[0]
+            if "temp_C" in curr:
+                return float(curr["temp_C"])
+            raise ValueError("No temp_C in wttr.in response")
+        except Exception as wttr_exc:
+            msg = f"Open-Meteo fetch failed ({primary_error}) and wttr.in fallback failed ({wttr_exc})" if primary_error else f"wttr.in fetch failed: {wttr_exc}"
+            raise LiveFetchError(msg) from wttr_exc
 
     async def _fetch_neso_demand(self, client: httpx.AsyncClient) -> float:
         params = {
             "resource_id": os.getenv("NESO_RESOURCE_ID", self.DEFAULT_NESO_RESOURCE_ID),
-            "limit": 2,
+            "limit": 5,
             "sort": "_id desc",
+            "filters": '{"FORECAST_ACTUAL_INDICATOR":"A"}',
         }
+        headers = {"User-Agent": "TwinGuard/1.0"}
         try:
-            resp = await client.get(self.DEFAULT_NESO_URL, params=params, timeout=self.timeout_s)
+            resp = await client.get(
+                self.DEFAULT_NESO_URL,
+                params=params,
+                headers=headers,
+                timeout=self.timeout_s,
+            )
             resp.raise_for_status()
             data: dict[str, Any] = resp.json()
             if not data.get("success", False):
                 raise LiveFetchError("NESO API returned success=false")
-            records = data["result"]["records"]
-            if not records:
-                raise LiveFetchError("NESO API returned empty records")
-            rec = records[0]
-            for key in ("ND", "TSD", "ENGLAND_WALES_DEMAND"):
-                if key in rec and rec[key] is not None:
-                    return float(rec[key])
+            records = data.get("result", {}).get("records", [])
+            for rec in records:
+                for key in ("ND", "TSD", "ENGLAND_WALES_DEMAND"):
+                    val = rec.get(key)
+                    if val is not None and float(val) > 0:
+                        return float(val)
+            # If no actual records found with filter, try first non-zero without filter
+            if records:
+                for key in ("ND", "TSD", "ENGLAND_WALES_DEMAND"):
+                    if key in records[0] and records[0][key] is not None:
+                        return float(records[0][key])
             raise LiveFetchError("NESO record missing demand column (ND/TSD)")
         except (httpx.HTTPError, KeyError, TypeError, ValueError, IndexError) as exc:
             raise LiveFetchError(f"NESO demand fetch failed: {exc}") from exc

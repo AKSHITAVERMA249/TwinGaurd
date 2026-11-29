@@ -14,6 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/ ./backend/
 COPY scripts/ ./scripts/
+COPY data/ETTh1.csv ./data/ETTh1.csv
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 
 ENV DATA_DIR=/app/data

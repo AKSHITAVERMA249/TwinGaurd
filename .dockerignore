@@ -1,7 +1,9 @@
 .git
 .venv
 .env
-data
+data/*.db*
+data/*.db-shm
+data/*.db-wal
 logs
 assets-src
 *.db
