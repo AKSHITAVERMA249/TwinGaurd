@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import logging
 import os
 from typing import Any
@@ -37,7 +38,7 @@ class N8NNotifier:
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self._client = client
-        self._sent_keys: set[tuple[str, str, str, float]] = set()
+        self._sent_keys: deque[tuple[str, str, str, float]] = deque(maxlen=1000)
 
     @property
     def enabled(self) -> bool:
@@ -103,7 +104,7 @@ class N8NNotifier:
             )
             if key in self._sent_keys:
                 continue
-            self._sent_keys.add(key)
+            self._sent_keys.append(key)
 
             try:
                 exp = build_rule_explanation("overall", payload)

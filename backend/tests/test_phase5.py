@@ -57,7 +57,7 @@ def test_timeline_markers_and_restart_persistence(tmp_path: Path) -> None:
         assert "scenario_start" in types
         assert "mode_change" in types
 
-    # Restart app on the same SQLite DB -> ts must continue monotonically
+        # Restart app on the same SQLite DB -> ts must continue monotonically
     app2 = create_app(db_path=str(db_file), tick_interval_s=5.0, initial_mode="simulation")
     with TestClient(app2) as client2:
         s2 = client2.get("/state").json()
@@ -66,3 +66,16 @@ def test_timeline_markers_and_restart_persistence(tmp_path: Path) -> None:
         snap = client2.get("/snapshot", params={"ts": first_ts})
         assert snap.status_code == 200
         assert snap.json()["ts"] == first_ts
+
+
+def test_fresh_db_seeds_demo_history_and_markers(tmp_path: Path) -> None:
+    app = create_app(db_path=str(tmp_path / "fresh_seed.db"), tick_interval_s=5.0, initial_mode="simulation")
+    with TestClient(app) as client:
+        tl = client.get("/timeline").json()
+        assert tl["min_ts"] is not None
+        assert tl["max_ts"] > tl["min_ts"]
+        types = {m["event_type"] for m in tl["markers"]}
+        assert "scenario_start" in types
+        assert "alert_start" in types
+        alerts = client.get("/alerts").json()
+        assert alerts["count"] >= 1

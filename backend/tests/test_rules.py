@@ -103,9 +103,9 @@ def test_evaluate_all_structured_alert_fields() -> None:
     )
     assert len(alerts) >= 2
     hs_alert = next(a for a in alerts if a.sensor == "hotspot_temp")
-    assert hs_alert.part == "winding"
+    assert hs_alert.part == "winding_hv"
     assert hs_alert.level == "CRITICAL"
     assert hs_alert.value == 125.0
     assert hs_alert.threshold == DEFAULT_RULES_PARAMS.thresholds["hotspot_temp"].critical
-    assert hs_alert.reason_code == "WINDING_HOTSPOT_TEMP_CRITICAL"
+    assert hs_alert.reason_code == "WINDING_HV_HOTSPOT_TEMP_CRITICAL"
     assert hs_alert.unit == "degC"

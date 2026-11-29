@@ -33,7 +33,8 @@ class ETDatasetReplay:
         self.default_ambient = default_ambient
         self._rows: list[ReplaySample] = []
         self._index = 0
-        self._abs_errors: list[float] = []
+        self._err_sum = 0.0
+        self._err_count = 0
         self.csv_loaded = False
         self._load()
 
@@ -89,10 +90,11 @@ class ETDatasetReplay:
 
     def record_model_oil_temp(self, modeled_top_oil: float, real_oil_temp: float) -> float:
         """Record absolute error and return cumulative MAE [degC]."""
-        self._abs_errors.append(abs(modeled_top_oil - real_oil_temp))
+        self._err_sum += abs(modeled_top_oil - real_oil_temp)
+        self._err_count += 1
         return self.get_mae() or 0.0
 
     def get_mae(self) -> float | None:
-        if not self._abs_errors:
+        if self._err_count == 0:
             return None
-        return sum(self._abs_errors) / len(self._abs_errors)
+        return self._err_sum / self._err_count

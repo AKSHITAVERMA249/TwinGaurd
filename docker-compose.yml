@@ -1,0 +1,28 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      TWINGUARD_MODE: simulation
+      DEPLOY_MODE: local
+      ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    volumes:
+      - twinguard_data:/app/data
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://127.0.0.1:8000
+      VITE_WS_URL: ws://127.0.0.1:8000/ws
+    depends_on:
+      - backend
+
+volumes:
+  twinguard_data:

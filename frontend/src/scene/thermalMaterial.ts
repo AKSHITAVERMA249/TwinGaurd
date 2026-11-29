@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { PartStatus } from "../types/twin";
 
 export interface ThermalUniforms {
   uThermalActive: { value: number };
@@ -6,6 +7,37 @@ export interface ThermalUniforms {
   uTempTop: { value: number };
   uMinY: { value: number };
   uMaxY: { value: number };
+}
+
+export function applyStatusTint(
+  mat: THREE.MeshStandardMaterial,
+  status: PartStatus,
+  isSelected: boolean,
+  isHovered: boolean,
+  dimmed: boolean,
+  preserveAlpha = false
+): void {
+  if (status === "CRITICAL") {
+    mat.emissive.set("#dc2626");
+    mat.emissiveIntensity = isSelected ? 0.65 : 0.45;
+  } else if (status === "WARNING") {
+    mat.emissive.set("#d97706");
+    mat.emissiveIntensity = isSelected ? 0.55 : 0.32;
+  } else if (isSelected) {
+    mat.emissive.set("#2dd4bf");
+    mat.emissiveIntensity = 0.28;
+  } else if (isHovered) {
+    mat.emissive.set("#94a3b8");
+    mat.emissiveIntensity = 0.2;
+  } else {
+    mat.emissive.set("#000000");
+    mat.emissiveIntensity = 0;
+  }
+
+  if (!preserveAlpha) {
+    mat.transparent = dimmed;
+    mat.opacity = dimmed ? 0.45 : 1.0;
+  }
 }
 
 export function createThermalMaterial(

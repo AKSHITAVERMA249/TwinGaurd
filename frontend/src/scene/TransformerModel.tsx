@@ -8,7 +8,7 @@ import {
   resolveTankFraction,
   type ResolvedBBox,
 } from "./ProceduralParts";
-import { createThermalMaterial, type ThermalUniforms } from "./thermalMaterial";
+import { applyStatusTint, createThermalMaterial, type ThermalUniforms } from "./thermalMaterial";
 
 export interface ThermalTemps {
   topOil: number;
@@ -95,14 +95,74 @@ export function TransformerModel({
     return { tankPaint, tankCutaway, radiatorPaint, porcelain };
   }, []);
 
+  // Pre-allocate per-mesh materials once to prevent WebGL material leaks on tick updates
+  const meshMaterialPool = useMemo(() => {
+    const pool = new Map<
+      THREE.Mesh,
+      {
+        stdMat: THREE.MeshStandardMaterial;
+        thermalMat?: THREE.MeshStandardMaterial;
+        thermalUniforms?: ThermalUniforms;
+        neutralMat: THREE.MeshStandardMaterial;
+      }
+    >();
+
+    sceneClone.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const isThermalPart =
+        mesh.name === "tank" || mesh.name === "radiator_bank" || mesh.name === "conservator";
+
+      let baseMat: THREE.Material = materials.tankPaint;
+      if (mesh.name === "radiator_bank" || mesh.name === "conservator") {
+        baseMat = materials.radiatorPaint;
+      } else if (mesh.name.startsWith("bushing_")) {
+        baseMat = materials.porcelain;
+      }
+
+      const stdMat = baseMat.clone() as THREE.MeshStandardMaterial;
+      const neutralMat = new THREE.MeshStandardMaterial({
+        color: "#525b66",
+        roughness: 0.65,
+        metalness: 0.2,
+      });
+
+      if (isThermalPart) {
+        const tm = createThermalMaterial("#4a5752", 0.56, 0.3);
+        pool.set(mesh, {
+          stdMat,
+          thermalMat: tm.material,
+          thermalUniforms: tm.uniforms,
+          neutralMat,
+        });
+      } else {
+        pool.set(mesh, { stdMat, neutralMat });
+      }
+    });
+    return pool;
+  }, [sceneClone, materials]);
+
+  const clonePorcelainMat = useMemo(() => materials.porcelain.clone(), [materials]);
+  const cloneNeutralMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#525b66", roughness: 0.65, metalness: 0.2 }),
+    []
+  );
+
   useEffect(() => {
     return () => {
+      for (const entry of meshMaterialPool.values()) {
+        entry.stdMat.dispose();
+        entry.thermalMat?.dispose();
+        entry.neutralMat.dispose();
+      }
+      clonePorcelainMat.dispose();
+      cloneNeutralMat.dispose();
       materials.tankPaint.dispose();
       materials.tankCutaway.dispose();
       materials.radiatorPaint.dispose();
       materials.porcelain.dispose();
     };
-  }, [materials]);
+  }, [meshMaterialPool, clonePorcelainMat, cloneNeutralMat, materials]);
 
   // Assign per-part cloned materials and compute tank world bbox
   useEffect(() => {
@@ -138,7 +198,7 @@ export function TransformerModel({
     }
   }, [sceneClone, nodeToEntry, onRegistryReady]);
 
-  // Update per-part materials, cutaway transparency, thermal uniforms, and status tints
+  // Update per-part materials, cutaway transparency, thermal uniforms, and status tints in place
   useEffect(() => {
     const nextMats: Record<string, THREE.MeshStandardMaterial> = {};
     const nextUniforms: Record<string, ThermalUniforms> = {};
@@ -147,75 +207,50 @@ export function TransformerModel({
       const mesh = obj as THREE.Mesh;
       if (!mesh.isMesh) return;
       const entry = nodeToEntry[mesh.name];
-      if (!entry) return;
+      const pooled = meshMaterialPool.get(mesh);
+      if (!entry || !pooled) return;
 
-      const isThermalPart =
-        mesh.name === "tank" || mesh.name === "radiator_bank" || mesh.name === "conservator";
-
+      const isTankCutaway = mesh.name === "tank" && cutaway;
       let mat: THREE.MeshStandardMaterial;
-      if (thermalView && isThermalPart) {
-        const tm = createThermalMaterial("#4a5752", 0.56, 0.3, {
-          transparent: mesh.name === "tank" && cutaway,
-          opacity: mesh.name === "tank" && cutaway ? 0.18 : 1.0,
-          depthWrite: !(mesh.name === "tank" && cutaway),
-        });
-        mat = tm.material;
-        tm.uniforms.uThermalActive.value = 1;
-        tm.uniforms.uMinY.value = tankBBox?.min.y ?? 0;
-        tm.uniforms.uMaxY.value = tankBBox?.max.y ?? 1.2;
+
+      if (thermalView && pooled.thermalMat && pooled.thermalUniforms) {
+        mat = pooled.thermalMat;
+        pooled.thermalUniforms.uThermalActive.value = 1;
+        pooled.thermalUniforms.uMinY.value = tankBBox?.min.y ?? 0;
+        pooled.thermalUniforms.uMaxY.value = tankBBox?.max.y ?? 1.2;
         if (mesh.name === "radiator_bank") {
-          tm.uniforms.uTempBottom.value = temps.radOutlet;
-          tm.uniforms.uTempTop.value = temps.radInlet;
+          pooled.thermalUniforms.uTempBottom.value = temps.radOutlet;
+          pooled.thermalUniforms.uTempTop.value = temps.radInlet;
         } else if (mesh.name === "conservator") {
-          tm.uniforms.uTempBottom.value = temps.topOil - 4;
-          tm.uniforms.uTempTop.value = temps.topOil;
+          pooled.thermalUniforms.uTempBottom.value = temps.topOil - 4;
+          pooled.thermalUniforms.uTempTop.value = temps.topOil;
         } else {
-          tm.uniforms.uTempBottom.value = temps.bottomOil;
-          tm.uniforms.uTempTop.value = temps.topOil;
+          pooled.thermalUniforms.uTempBottom.value = temps.bottomOil;
+          pooled.thermalUniforms.uTempTop.value = temps.topOil;
         }
-        nextUniforms[entry.id] = tm.uniforms;
+        nextUniforms[entry.id] = pooled.thermalUniforms;
       } else if (thermalView) {
-        mat = new THREE.MeshStandardMaterial({
-          color: "#525b66",
-          roughness: 0.65,
-          metalness: 0.2,
-        });
+        mat = pooled.neutralMat;
       } else {
-        let baseMat: THREE.Material;
-        if (mesh.name === "tank") {
-          baseMat = cutaway ? materials.tankCutaway : materials.tankPaint;
-        } else if (mesh.name === "radiator_bank" || mesh.name === "conservator") {
-          baseMat = materials.radiatorPaint;
-        } else if (mesh.name.startsWith("bushing_")) {
-          baseMat = materials.porcelain;
-        } else {
-          baseMat = materials.tankPaint;
-        }
-        mat = baseMat.clone() as THREE.MeshStandardMaterial;
+        mat = pooled.stdMat;
+      }
+
+      if (isTankCutaway) {
+        mat.transparent = true;
+        mat.opacity = 0.18;
+        mat.depthWrite = false;
+      } else if (mesh.name === "tank") {
+        mat.transparent = false;
+        mat.opacity = 1.0;
+        mat.depthWrite = true;
       }
 
       if (!entry.decorative) {
         const status = statuses[entry.id] ?? "NORMAL";
         const isSel = selectedPartId === entry.id;
         const isHov = hoveredPartId === entry.id;
-        if (status === "CRITICAL") {
-          mat.emissive.set("#dc2626");
-          mat.emissiveIntensity = isSel ? 0.65 : 0.45;
-        } else if (status === "WARNING") {
-          mat.emissive.set("#d97706");
-          mat.emissiveIntensity = isSel ? 0.55 : 0.32;
-        } else if (isSel) {
-          mat.emissive.set("#2dd4bf");
-          mat.emissiveIntensity = 0.28;
-        } else if (isHov) {
-          mat.emissive.set("#94a3b8");
-          mat.emissiveIntensity = 0.2;
-        }
-
-        if (selectedPartId !== null && !isSel && mesh.name !== "tank") {
-          mat.transparent = true;
-          mat.opacity = 0.45;
-        }
+        const dimmed = selectedPartId !== null && !isSel && mesh.name !== "tank";
+        applyStatusTint(mat, status, isSel, isHov, dimmed, mesh.name === "tank");
         nextMats[entry.id] = mat;
       }
       mesh.material = mat;
@@ -223,7 +258,7 @@ export function TransformerModel({
 
     partMaterialsRef.current = nextMats;
     thermalUniformsRef.current = nextUniforms;
-  }, [sceneClone, nodeToEntry, statuses, selectedPartId, hoveredPartId, cutaway, thermalView, temps, tankBBox, materials]);
+  }, [sceneClone, nodeToEntry, meshMaterialPool, statuses, selectedPartId, hoveredPartId, cutaway, thermalView, temps, tankBBox]);
 
   // Pulse CRITICAL parts smoothly at 60 fps
   useFrame(({ clock }) => {
@@ -295,26 +330,8 @@ export function TransformerModel({
           const status = statuses[entry.id] ?? "NORMAL";
           const isSel = selectedPartId === entry.id;
           const isHov = hoveredPartId === entry.id;
-          const mat = (thermalView
-            ? new THREE.MeshStandardMaterial({ color: "#525b66", roughness: 0.65, metalness: 0.2 })
-            : materials.porcelain.clone());
-          if (status === "CRITICAL") {
-            mat.emissive.set("#dc2626");
-            mat.emissiveIntensity = isSel ? 0.65 : 0.4;
-          } else if (status === "WARNING") {
-            mat.emissive.set("#d97706");
-            mat.emissiveIntensity = isSel ? 0.55 : 0.3;
-          } else if (isSel) {
-            mat.emissive.set("#2dd4bf");
-            mat.emissiveIntensity = 0.28;
-          } else if (isHov) {
-            mat.emissive.set("#94a3b8");
-            mat.emissiveIntensity = 0.2;
-          }
-          if (selectedPartId !== null && !isSel) {
-            mat.transparent = true;
-            mat.opacity = 0.45;
-          }
+          const mat = thermalView ? cloneNeutralMat : clonePorcelainMat;
+          applyStatusTint(mat, status, isSel, isHov, selectedPartId !== null && !isSel);
 
           return (
             <mesh

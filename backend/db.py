@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +16,15 @@ class TwinGuardDB:
         self.db_path = Path(db_path)
         if str(self.db_path) != ":memory:":
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
 
     def _init_schema(self) -> None:
-        with self._conn:
+        with self._lock, self._conn:
+            if str(self.db_path) != ":memory:":
+                self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS readings (
@@ -85,7 +89,8 @@ class TwinGuardDB:
                     unit TEXT NOT NULL,
                     count INTEGER NOT NULL,
                     first_seen_ts REAL NOT NULL,
-                    last_seen_ts REAL NOT NULL
+                    last_seen_ts REAL NOT NULL,
+                    UNIQUE(asset_id, part, sensor, level, first_seen_ts)
                 )
                 """
             )
@@ -110,21 +115,34 @@ class TwinGuardDB:
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_events_ts ON events (asset_id, ts)"
             )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    wall_ts REAL NOT NULL,
+                    sim_ts REAL NOT NULL,
+                    action TEXT NOT NULL,
+                    client_ip_hash TEXT NOT NULL,
+                    outcome TEXT NOT NULL
+                )
+                """
+            )
 
     def get_max_ts(self, asset_id: str) -> float | None:
-        row = self._conn.execute(
-            "SELECT MAX(ts) AS max_ts FROM ticks WHERE asset_id = ?",
-            (asset_id,),
-        ).fetchone()
-        if row and row["max_ts"] is not None:
-            return float(row["max_ts"])
-        row2 = self._conn.execute(
-            "SELECT MAX(ts) AS max_ts FROM readings WHERE asset_id = ?",
-            (asset_id,),
-        ).fetchone()
-        if row2 and row2["max_ts"] is not None:
-            return float(row2["max_ts"])
-        return None
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT MAX(ts) AS max_ts FROM ticks WHERE asset_id = ?",
+                (asset_id,),
+            ).fetchone()
+            if row and row["max_ts"] is not None:
+                return float(row["max_ts"])
+            row2 = self._conn.execute(
+                "SELECT MAX(ts) AS max_ts FROM readings WHERE asset_id = ?",
+                (asset_id,),
+            ).fetchone()
+            if row2 and row2["max_ts"] is not None:
+                return float(row2["max_ts"])
+            return None
 
     def insert_event(
         self,
@@ -136,7 +154,7 @@ class TwinGuardDB:
         part_id: str | None = None,
         sensor_id: str | None = None,
     ) -> None:
-        with self._conn:
+        with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO events (ts, asset_id, event_type, level, part_id, sensor_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (ts, asset_id, event_type, level, part_id, sensor_id, detail),
@@ -183,7 +201,7 @@ class TwinGuardDB:
                 )
             )
 
-        with self._conn:
+        with self._lock, self._conn:
             self._conn.execute(
                 """
                 INSERT OR REPLACE INTO ticks
@@ -210,24 +228,25 @@ class TwinGuardDB:
                 )
             if alert_rows:
                 self._conn.executemany(
-                    "INSERT INTO alerts (ts, asset_id, part, sensor, level, value, threshold, reason_code, unit, count, first_seen_ts, last_seen_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT OR REPLACE INTO alerts (ts, asset_id, part, sensor, level, value, threshold, reason_code, unit, count, first_seen_ts, last_seen_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     alert_rows,
                 )
 
     def query_snapshot(self, ts: float, asset_id: str) -> dict[str, Any] | None:
         """Rebuild exact WebSocket message shape at nearest persisted tick <= ts."""
-        tick = self._conn.execute(
-            "SELECT * FROM ticks WHERE asset_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 1",
-            (asset_id, ts),
-        ).fetchone()
-        if tick is None:
-            return None
+        with self._lock:
+            tick = self._conn.execute(
+                "SELECT * FROM ticks WHERE asset_id = ? AND ts <= ? ORDER BY ts DESC LIMIT 1",
+                (asset_id, ts),
+            ).fetchone()
+            if tick is None:
+                return None
 
-        snap_ts = float(tick["ts"])
-        rows = self._conn.execute(
-            "SELECT part_id, sensor_id, value, unit, quality, quality_detail FROM readings WHERE asset_id = ? AND ts = ?",
-            (asset_id, snap_ts),
-        ).fetchall()
+            snap_ts = float(tick["ts"])
+            rows = self._conn.execute(
+                "SELECT part_id, sensor_id, value, unit, quality, quality_detail FROM readings WHERE asset_id = ? AND ts = ?",
+                (asset_id, snap_ts),
+            ).fetchall()
 
         part_statuses: dict[str, str] = json.loads(tick["part_statuses_json"])
         parts: dict[str, dict[str, Any]] = {
@@ -266,31 +285,32 @@ class TwinGuardDB:
         to_ts: float | None = None,
     ) -> dict[str, Any]:
         """Return min_ts, max_ts, step_hint, and timeline markers in [from_ts, to_ts]."""
-        bounds = self._conn.execute(
-            "SELECT MIN(ts) AS min_ts, MAX(ts) AS max_ts, COUNT(*) AS cnt FROM ticks WHERE asset_id = ?",
-            (asset_id,),
-        ).fetchone()
-        min_ts = float(bounds["min_ts"]) if bounds and bounds["min_ts"] is not None else None
-        max_ts = float(bounds["max_ts"]) if bounds and bounds["max_ts"] is not None else None
-        cnt = int(bounds["cnt"]) if bounds else 0
-        step_hint = 300.0
-        if min_ts is not None and max_ts is not None and cnt > 1:
-            step_hint = max(1.0, (max_ts - min_ts) / (cnt - 1))
+        with self._lock:
+            bounds = self._conn.execute(
+                "SELECT MIN(ts) AS min_ts, MAX(ts) AS max_ts, COUNT(*) AS cnt FROM ticks WHERE asset_id = ?",
+                (asset_id,),
+            ).fetchone()
+            min_ts = float(bounds["min_ts"]) if bounds and bounds["min_ts"] is not None else None
+            max_ts = float(bounds["max_ts"]) if bounds and bounds["max_ts"] is not None else None
+            cnt = int(bounds["cnt"]) if bounds else 0
+            step_hint = 300.0
+            if min_ts is not None and max_ts is not None and cnt > 1:
+                step_hint = max(1.0, (max_ts - min_ts) / (cnt - 1))
 
-        clauses = ["asset_id = ?"]
-        params: list[Any] = [asset_id]
-        if from_ts is not None:
-            clauses.append("ts >= ?")
-            params.append(from_ts)
-        if to_ts is not None:
-            clauses.append("ts <= ?")
-            params.append(to_ts)
-        where_sql = " AND ".join(clauses)
+            clauses = ["asset_id = ?"]
+            params: list[Any] = [asset_id]
+            if from_ts is not None:
+                clauses.append("ts >= ?")
+                params.append(from_ts)
+            if to_ts is not None:
+                clauses.append("ts <= ?")
+                params.append(to_ts)
+            where_sql = " AND ".join(clauses)
 
-        ev_rows = self._conn.execute(
-            f"SELECT ts, event_type, level, part_id, sensor_id, detail FROM events WHERE {where_sql} ORDER BY ts ASC, id ASC",
-            params,
-        ).fetchall()
+            ev_rows = self._conn.execute(
+                f"SELECT ts, event_type, level, part_id, sensor_id, detail FROM events WHERE {where_sql} ORDER BY ts ASC, id ASC",
+                params,
+            ).fetchall()
 
         return {
             "min_ts": min_ts,
@@ -322,42 +342,43 @@ class TwinGuardDB:
             params.append(to_ts)
 
         where_sql = " AND ".join(clauses)
-        stats = self._conn.execute(
-            f"SELECT COUNT(*) AS cnt, MIN(ts) AS min_ts, MAX(ts) AS max_ts FROM readings WHERE {where_sql}",
-            params,
-        ).fetchone()
-        cnt = int(stats["cnt"])
-        if cnt == 0:
-            return []
+        with self._lock:
+            stats = self._conn.execute(
+                f"SELECT COUNT(*) AS cnt, MIN(ts) AS min_ts, MAX(ts) AS max_ts FROM readings WHERE {where_sql}",
+                params,
+            ).fetchone()
+            cnt = int(stats["cnt"])
+            if cnt == 0:
+                return []
 
-        if cnt <= max_points or max_points == 1 or stats["max_ts"] == stats["min_ts"]:
+            if cnt <= max_points or max_points == 1 or stats["max_ts"] == stats["min_ts"]:
+                rows = self._conn.execute(
+                    f"SELECT ts, value, unit, quality FROM readings WHERE {where_sql} ORDER BY ts ASC LIMIT ?",
+                    [*params, max_points],
+                ).fetchall()
+                return [
+                    {"ts": r["ts"], "value": r["value"], "unit": r["unit"], "quality": r["quality"]}
+                    for r in rows
+                ]
+
+            min_ts = float(stats["min_ts"])
+            span = float(stats["max_ts"]) - min_ts
+            bucket_sql = f"""
+                SELECT
+                    AVG(ts) AS ts,
+                    AVG(value) AS value,
+                    MIN(unit) AS unit,
+                    MIN(quality) AS quality
+                FROM readings
+                WHERE {where_sql}
+                GROUP BY CAST(((ts - ?) / ?) * ? AS INTEGER)
+                ORDER BY ts ASC
+                LIMIT ?
+            """
             rows = self._conn.execute(
-                f"SELECT ts, value, unit, quality FROM readings WHERE {where_sql} ORDER BY ts ASC LIMIT ?",
-                [*params, max_points],
+                bucket_sql,
+                [*params, min_ts, span, max_points - 1, max_points],
             ).fetchall()
-            return [
-                {"ts": r["ts"], "value": r["value"], "unit": r["unit"], "quality": r["quality"]}
-                for r in rows
-            ]
-
-        min_ts = float(stats["min_ts"])
-        span = float(stats["max_ts"]) - min_ts
-        bucket_sql = f"""
-            SELECT
-                AVG(ts) AS ts,
-                AVG(value) AS value,
-                MIN(unit) AS unit,
-                MIN(quality) AS quality
-            FROM readings
-            WHERE {where_sql}
-            GROUP BY CAST(((ts - ?) / ?) * ? AS INTEGER)
-            ORDER BY ts ASC
-            LIMIT ?
-        """
-        rows = self._conn.execute(
-            bucket_sql,
-            [*params, min_ts, span, max_points - 1, max_points],
-        ).fetchall()
         return [
             {"ts": round(float(r["ts"]), 4), "value": round(float(r["value"]), 4), "unit": r["unit"], "quality": r["quality"]}
             for r in rows
@@ -365,17 +386,41 @@ class TwinGuardDB:
 
     def query_alerts(self, limit: int = 100, asset_id: str | None = None) -> list[dict[str, Any]]:
         """Return recent persisted alerts ordered newest-first."""
-        if asset_id is not None:
+        with self._lock:
+            if asset_id is not None:
+                rows = self._conn.execute(
+                    "SELECT ts, asset_id, part, sensor, level, value, threshold, reason_code, unit, count, first_seen_ts, last_seen_ts FROM alerts WHERE asset_id = ? ORDER BY ts DESC, id DESC LIMIT ?",
+                    (asset_id, limit),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    "SELECT ts, asset_id, part, sensor, level, value, threshold, reason_code, unit, count, first_seen_ts, last_seen_ts FROM alerts ORDER BY ts DESC, id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def insert_audit(
+        self,
+        wall_ts: float,
+        sim_ts: float,
+        action: str,
+        client_ip_hash: str,
+        outcome: str,
+    ) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO audit_log (wall_ts, sim_ts, action, client_ip_hash, outcome) VALUES (?, ?, ?, ?, ?)",
+                (wall_ts, sim_ts, action, client_ip_hash, outcome),
+            )
+
+    def query_audit(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
             rows = self._conn.execute(
-                "SELECT ts, asset_id, part, sensor, level, value, threshold, reason_code, unit, count, first_seen_ts, last_seen_ts FROM alerts WHERE asset_id = ? ORDER BY ts DESC, id DESC LIMIT ?",
-                (asset_id, limit),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                "SELECT ts, asset_id, part, sensor, level, value, threshold, reason_code, unit, count, first_seen_ts, last_seen_ts FROM alerts ORDER BY ts DESC, id DESC LIMIT ?",
+                "SELECT wall_ts, sim_ts, action, client_ip_hash, outcome FROM audit_log ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
 
     def close(self) -> None:
-        self._conn.close()
+        with self._lock:
+            self._conn.close()

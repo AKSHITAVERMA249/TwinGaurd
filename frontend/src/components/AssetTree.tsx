@@ -22,7 +22,10 @@ export function AssetTree({ partMapEntries }: AssetTreeProps) {
     selectedPartId,
     isStale,
     isMockMode,
+    isDevMode,
+    controlApiKey,
     actionError,
+    setControlApiKey,
     setSelectedPart,
     setMode,
     triggerScenario,
@@ -53,6 +56,16 @@ export function AssetTree({ partMapEntries }: AssetTreeProps) {
 
       <div className="tg-section-head">Simulation Controls</div>
       <div className="tg-controls-box">
+        {isDevMode && (
+          <input
+            type="password"
+            aria-label="Control API Key"
+            placeholder="X-API-Key (in memory only)"
+            className="tg-select"
+            value={controlApiKey}
+            onChange={(e) => setControlApiKey(e.target.value)}
+          />
+        )}
         <div className="tg-controls-row">
           {(["live", "replay", "simulation"] as DataMode[]).map((m) => (
             <button

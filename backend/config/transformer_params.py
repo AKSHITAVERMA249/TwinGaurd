@@ -137,7 +137,7 @@ def default_sensor_thresholds() -> dict[str, SensorThreshold]:
             source="TODO-VERIFY: IEC 60076-7:2018 Table 1/2 (top-oil limits)",
         ),
         "hotspot_temp": SensorThreshold(
-            part="winding",
+            part="winding_hv",
             sensor="hotspot_temp",
             unit="degC",
             warning=98.0,
@@ -147,7 +147,7 @@ def default_sensor_thresholds() -> dict[str, SensorThreshold]:
             source="TODO-VERIFY: IEC 60076-7:2018 Table 1/2 (hot-spot limits)",
         ),
         "ageing_rate": SensorThreshold(
-            part="winding",
+            part="winding_hv",
             sensor="ageing_rate",
             unit="p.u.",
             warning=4.0,
@@ -157,7 +157,7 @@ def default_sensor_thresholds() -> dict[str, SensorThreshold]:
             source="TODO-VERIFY: IEC 60076-7:2018 Clause 6.2",
         ),
         "tdcg": SensorThreshold(
-            part="oil_conservator",
+            part="conservator",
             sensor="tdcg",
             unit="ppm",
             warning=720.0,
@@ -167,7 +167,7 @@ def default_sensor_thresholds() -> dict[str, SensorThreshold]:
             source="TODO-VERIFY: IEEE C57.104-2019 (TDCG limits)",
         ),
         "h2": SensorThreshold(
-            part="oil_conservator",
+            part="conservator",
             sensor="h2",
             unit="ppm",
             warning=100.0,
@@ -177,7 +177,7 @@ def default_sensor_thresholds() -> dict[str, SensorThreshold]:
             source="TODO-VERIFY: IEC 60599 / IEEE C57.104-2019 (H2 limits)",
         ),
         "c2h2": SensorThreshold(
-            part="oil_conservator",
+            part="conservator",
             sensor="c2h2",
             unit="ppm",
             warning=2.0,
@@ -187,7 +187,7 @@ def default_sensor_thresholds() -> dict[str, SensorThreshold]:
             source="TODO-VERIFY: IEC 60599 / IEEE C57.104-2019 (C2H2 limits)",
         ),
         "pd_apparent_charge": SensorThreshold(
-            part="bushing_hv",
+            part="bushing_hv_1",
             sensor="pd_apparent_charge",
             unit="pC",
             warning=300.0,

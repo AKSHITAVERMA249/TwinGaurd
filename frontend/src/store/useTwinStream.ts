@@ -35,6 +35,7 @@ function getUrlFlags(): { isMock: boolean; isDev: boolean } {
 const { isMock, isDev } = getUrlFlags();
 const activeProvider: TwinProvider = isMock ? new MockProvider() : new LiveProvider();
 let providerStarted = false;
+let staleIntervalId: number | null = null;
 
 const snapshotCache = new Map<number, TwinStreamMessage>();
 let scrubDebounceTimer: number | null = null;
@@ -65,8 +66,10 @@ interface TwinStoreState {
   schemaError: string | null;
   actionError: string | null;
   forcedStatus: Record<string, PartStatus>;
+  controlApiKey: string;
   isMockMode: boolean;
   isDevMode: boolean;
+  setControlApiKey: (key: string) => void;
   setSelectedPart: (partId: string | null) => void;
   setHoveredPart: (partId: string | null) => void;
   setRightTab: (tab: "telemetry" | "alerts") => void;
@@ -119,8 +122,10 @@ export const useTwinStore = create<TwinStoreState>((set, get) => ({
   schemaError: null,
   actionError: null,
   forcedStatus: {},
+  controlApiKey: "",
   isMockMode: isMock,
   isDevMode: isDev,
+  setControlApiKey: (controlApiKey) => set({ controlApiKey }),
   setSelectedPart: (partId) => {
     set({ selectedPartId: partId });
     if (partId) {
@@ -271,7 +276,7 @@ export const useTwinStore = create<TwinStoreState>((set, get) => ({
       set({ actionError: "Mode switching requires live backend (disable ?mock=1)" });
       return;
     }
-    await activeProvider.setMode(mode);
+    await activeProvider.setMode(mode, "Operator switched mode", get().controlApiKey);
     void get().refreshTimeline();
   },
   triggerScenario: async (scenario) => {
@@ -279,7 +284,7 @@ export const useTwinStore = create<TwinStoreState>((set, get) => ({
       set({ actionError: "Scenarios require live backend (disable ?mock=1)" });
       return;
     }
-    await activeProvider.triggerScenario(scenario);
+    await activeProvider.triggerScenario(scenario, get().controlApiKey);
     void get().refreshTimeline();
   },
   forcePartStatus: (partId, status) => {
@@ -308,7 +313,9 @@ export function useTwinStream() {
         onSchemaError: (err) => useTwinStore.getState().setSchemaError(err),
         onActionError: (err) => useTwinStore.getState().setActionError(err),
       });
-      window.setInterval(() => useTwinStore.getState().checkStale(), 1000);
+      if (staleIntervalId === null) {
+        staleIntervalId = window.setInterval(() => useTwinStore.getState().checkStale(), 1000);
+      }
     }
   }, []);
 

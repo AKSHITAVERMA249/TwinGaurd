@@ -4,16 +4,6 @@ import { useTwinStream } from "../store/useTwinStream";
 import type { HistoryPoint, PartMapEntry } from "../types/twin";
 import { ExplainBox } from "./ExplainBox";
 
-const ALERT_PART_ALIAS: Record<string, string> = {
-  bushing_hv: "bushing_hv_1",
-  oil_conservator: "conservator",
-  winding: "winding_hv",
-};
-
-function resolveAlertPartId(part: string): string {
-  return ALERT_PART_ALIAS[part] ?? part;
-}
-
 interface PartPanelProps {
   partMapEntries: PartMapEntry[];
 }
@@ -222,7 +212,7 @@ export function PartPanel({ partMapEntries }: PartPanelProps) {
                 className="tg-reading-row tg-alert-row"
                 onClick={() => {
                   scrubTo(a.first_seen_ts, true);
-                  setSelectedPart(resolveAlertPartId(a.part));
+                  setSelectedPart(a.part);
                 }}
               >
                 <div className="tg-reading-top">
@@ -311,7 +301,7 @@ export function PartPanel({ partMapEntries }: PartPanelProps) {
                   key={`${a.part}-${a.sensor}-${a.level}-${i}`}
                   type="button"
                   className={`tg-reading-row tg-alert-row ${isNew ? "tg-alert--new" : ""}`}
-                  onClick={() => setSelectedPart(resolveAlertPartId(a.part))}
+                  onClick={() => setSelectedPart(a.part)}
                 >
                   <div className="tg-reading-top">
                     <span className={`tg-status-badge tg-status-badge--${a.level.toLowerCase()}`}>

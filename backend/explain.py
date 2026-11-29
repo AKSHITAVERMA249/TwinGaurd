@@ -5,12 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Mapping
 
-ALERT_PART_TO_CANONICAL: dict[str, str] = {
-    "bushing_hv": "bushing_hv_1",
-    "oil_conservator": "conservator",
-    "winding": "winding_hv",
-}
-
 
 @dataclass(frozen=True)
 class ActionEntry:
@@ -22,18 +16,18 @@ class ActionEntry:
 EXPLANATION_TEMPLATES: dict[str, str] = {
     "TANK_TOP_OIL_TEMP_WARNING": "Top-oil temperature is {value} {unit} (warning limit {threshold} {unit}).",
     "TANK_TOP_OIL_TEMP_CRITICAL": "Top-oil temperature reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
-    "WINDING_HOTSPOT_TEMP_WARNING": "HV winding hot-spot is {value} {unit} (warning limit {threshold} {unit}).",
-    "WINDING_HOTSPOT_TEMP_CRITICAL": "HV winding hot-spot reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
-    "WINDING_AGEING_RATE_WARNING": "Relative insulation ageing rate is {value} {unit} (warning limit {threshold} {unit}).",
-    "WINDING_AGEING_RATE_CRITICAL": "Relative insulation ageing rate reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
-    "OIL_CONSERVATOR_TDCG_WARNING": "Total dissolved combustible gas (TDCG) is {value} {unit} (warning limit {threshold} {unit}).",
-    "OIL_CONSERVATOR_TDCG_CRITICAL": "Total dissolved combustible gas (TDCG) reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
-    "OIL_CONSERVATOR_H2_WARNING": "Dissolved hydrogen (H2) is {value} {unit} (warning limit {threshold} {unit}).",
-    "OIL_CONSERVATOR_H2_CRITICAL": "Dissolved hydrogen (H2) reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
-    "OIL_CONSERVATOR_C2H2_WARNING": "Dissolved acetylene (C2H2) is {value} {unit} (warning limit {threshold} {unit}).",
-    "OIL_CONSERVATOR_C2H2_CRITICAL": "Dissolved acetylene (C2H2) reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
-    "BUSHING_HV_PD_APPARENT_CHARGE_WARNING": "HV bushing partial discharge is {value} {unit} (warning limit {threshold} {unit}).",
-    "BUSHING_HV_PD_APPARENT_CHARGE_CRITICAL": "HV bushing partial discharge reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
+    "WINDING_HV_HOTSPOT_TEMP_WARNING": "HV winding hot-spot is {value} {unit} (warning limit {threshold} {unit}).",
+    "WINDING_HV_HOTSPOT_TEMP_CRITICAL": "HV winding hot-spot reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
+    "WINDING_HV_AGEING_RATE_WARNING": "Relative insulation ageing rate is {value} {unit} (warning limit {threshold} {unit}).",
+    "WINDING_HV_AGEING_RATE_CRITICAL": "Relative insulation ageing rate reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
+    "CONSERVATOR_TDCG_WARNING": "Total dissolved combustible gas (TDCG) is {value} {unit} (warning limit {threshold} {unit}).",
+    "CONSERVATOR_TDCG_CRITICAL": "Total dissolved combustible gas (TDCG) reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
+    "CONSERVATOR_H2_WARNING": "Dissolved hydrogen (H2) is {value} {unit} (warning limit {threshold} {unit}).",
+    "CONSERVATOR_H2_CRITICAL": "Dissolved hydrogen (H2) reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
+    "CONSERVATOR_C2H2_WARNING": "Dissolved acetylene (C2H2) is {value} {unit} (warning limit {threshold} {unit}).",
+    "CONSERVATOR_C2H2_CRITICAL": "Dissolved acetylene (C2H2) reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
+    "BUSHING_HV_1_PD_APPARENT_CHARGE_WARNING": "HV bushing partial discharge is {value} {unit} (warning limit {threshold} {unit}).",
+    "BUSHING_HV_1_PD_APPARENT_CHARGE_CRITICAL": "HV bushing partial discharge reached {value} {unit}, exceeding critical limit {threshold} {unit}.",
     "DGA_NORMAL": "Dissolved gas concentrations are within normal background limits.",
     "DGA_FAULT_PD": "DGA ratios indicate partial discharge (PD) activity in oil/insulation.",
     "DGA_FAULT_D1": "DGA ratios indicate low-energy electrical discharge (D1).",
@@ -55,62 +49,62 @@ RECOMMENDED_ACTIONS: dict[str, ActionEntry] = {
         urgency="HIGH",
         source="TODO-VERIFY: IEC 60076-7 emergency loading limits",
     ),
-    "WINDING_HOTSPOT_TEMP_WARNING": ActionEntry(
+    "WINDING_HV_HOTSPOT_TEMP_WARNING": ActionEntry(
         action="Monitor load profile and verify cooling system efficiency.",
         urgency="MEDIUM",
         source="TODO-VERIFY: IEC 60076-7 winding hot-spot guidance",
     ),
-    "WINDING_HOTSPOT_TEMP_CRITICAL": ActionEntry(
+    "WINDING_HV_HOTSPOT_TEMP_CRITICAL": ActionEntry(
         action="Initiate load shedding or transfer load; inspect cooling bank.",
         urgency="HIGH",
         source="TODO-VERIFY: IEC 60076-7 emergency hot-spot limits",
     ),
-    "WINDING_AGEING_RATE_WARNING": ActionEntry(
+    "WINDING_HV_AGEING_RATE_WARNING": ActionEntry(
         action="Track cumulative loss of life and plan load reduction.",
         urgency="MEDIUM",
         source="TODO-VERIFY: IEC 60076-7 Clause 6.2",
     ),
-    "WINDING_AGEING_RATE_CRITICAL": ActionEntry(
+    "WINDING_HV_AGEING_RATE_CRITICAL": ActionEntry(
         action="Reduce load promptly to halt accelerated paper insulation ageing.",
         urgency="HIGH",
         source="TODO-VERIFY: IEC 60076-7 Clause 6.2",
     ),
-    "OIL_CONSERVATOR_TDCG_WARNING": ActionEntry(
+    "CONSERVATOR_TDCG_WARNING": ActionEntry(
         action="Schedule laboratory DGA oil sample and increase sampling frequency.",
         urgency="MEDIUM",
         source="TODO-VERIFY: IEEE C57.104-2019 Condition 2/3 action",
     ),
-    "OIL_CONSERVATOR_TDCG_CRITICAL": ActionEntry(
+    "CONSERVATOR_TDCG_CRITICAL": ActionEntry(
         action="Perform immediate laboratory DGA confirmation and evaluate de-energization.",
         urgency="HIGH",
         source="TODO-VERIFY: IEEE C57.104-2019 Condition 4 action",
     ),
-    "OIL_CONSERVATOR_H2_WARNING": ActionEntry(
+    "CONSERVATOR_H2_WARNING": ActionEntry(
         action="Monitor H2 trend and correlate with partial discharge readings.",
         urgency="MEDIUM",
         source="TODO-VERIFY: IEC 60599 / IEEE C57.104-2019",
     ),
-    "OIL_CONSERVATOR_H2_CRITICAL": ActionEntry(
+    "CONSERVATOR_H2_CRITICAL": ActionEntry(
         action="Sample oil for confirmatory DGA and inspect for active discharge.",
         urgency="HIGH",
         source="TODO-VERIFY: IEC 60599 / IEEE C57.104-2019",
     ),
-    "OIL_CONSERVATOR_C2H2_WARNING": ActionEntry(
+    "CONSERVATOR_C2H2_WARNING": ActionEntry(
         action="Investigate for incipient arcing; verify Buchholz relay and OLTC compartment.",
         urgency="HIGH",
         source="TODO-VERIFY: IEC 60599 / IEEE C57.104-2019 (C2H2 flag)",
     ),
-    "OIL_CONSERVATOR_C2H2_CRITICAL": ActionEntry(
+    "CONSERVATOR_C2H2_CRITICAL": ActionEntry(
         action="Assess immediate outage for internal inspection; acetylene indicates arcing.",
         urgency="CRITICAL",
         source="TODO-VERIFY: IEC 60599 / IEEE C57.104-2019 (C2H2 critical)",
     ),
-    "BUSHING_HV_PD_APPARENT_CHARGE_WARNING": ActionEntry(
+    "BUSHING_HV_1_PD_APPARENT_CHARGE_WARNING": ActionEntry(
         action="Schedule offline tan-delta and partial discharge diagnostic test on HV bushing.",
         urgency="MEDIUM",
         source="TODO-VERIFY: IEC 60270 / IEC 60137",
     ),
-    "BUSHING_HV_PD_APPARENT_CHARGE_CRITICAL": ActionEntry(
+    "BUSHING_HV_1_PD_APPARENT_CHARGE_CRITICAL": ActionEntry(
         action="Inspect HV bushing insulation immediately; high PD risks flashover.",
         urgency="CRITICAL",
         source="TODO-VERIFY: IEC 60270 / IEC 60137",
@@ -158,10 +152,6 @@ RECOMMENDED_ACTIONS: dict[str, ActionEntry] = {
 }
 
 
-def _canonical_part(part: str) -> str:
-    return ALERT_PART_TO_CANONICAL.get(part, part)
-
-
 def _cross_sensor_context(state: Mapping[str, Any], part_id: str) -> list[str]:
     notes: list[str] = []
     parts = state.get("parts", {})
@@ -203,7 +193,7 @@ def build_rule_explanation(
     # Filter alerts for this part (or all for overall)
     relevant_alerts = [
         a for a in alerts
-        if part_id == "overall" or _canonical_part(str(a.get("part", ""))) == part_id
+        if part_id == "overall" or str(a.get("part", "")) == part_id
     ]
 
     # Collect data quality badges
@@ -244,7 +234,7 @@ def build_rule_explanation(
         code = str(a.get("reason_code", ""))
         contributing_factors.append({
             "type": "alert",
-            "part": _canonical_part(str(a.get("part", ""))),
+            "part": str(a.get("part", "")),
             "sensor": a.get("sensor"),
             "level": a.get("level"),
             "value": a.get("value"),

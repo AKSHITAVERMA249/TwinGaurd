@@ -148,8 +148,11 @@ class GeminiReworder:
         facts_hash = hashlib.sha256(facts_json.encode("utf-8")).hexdigest()[:16]
 
         now = time.monotonic()
+        expired = [k for k, (ts, _, _) in self._cache.items() if (now - ts) > self.cache_ttl_s]
+        for k in expired:
+            del self._cache[k]
         cached = self._cache.get(facts_hash)
-        if cached is not None and (now - cached[0]) <= self.cache_ttl_s:
+        if cached is not None:
             return {
                 **explanation,
                 "summary_text": cached[1],
