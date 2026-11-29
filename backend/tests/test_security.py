@@ -91,6 +91,9 @@ def test_unhandled_error_leaks_no_stack_trace(tmp_path: Path) -> None:
     async def boom():
         raise RuntimeError("secret internal path /var/secrets/db")
 
+    # Ensure test route is evaluated before any SPA catch-all route
+    app.router.routes.insert(0, app.router.routes.pop())
+
     with TestClient(app, raise_server_exceptions=False) as client:
         r = client.get("/_boom_test")
         assert r.status_code == 500
@@ -98,3 +101,33 @@ def test_unhandled_error_leaks_no_stack_trace(tmp_path: Path) -> None:
         assert "RuntimeError" not in r.text
         assert "Traceback" not in r.text
         assert "/var/secrets" not in r.text
+
+
+def test_control_verify_and_scenario_auto_expire(tmp_path: Path) -> None:
+    import time as _time
+    from backend.scenarios import ScenarioManager
+
+    # Locked/unlocked via /control/verify
+    app = create_app(
+        db_path=str(tmp_path / "sec_verify.db"),
+        tick_interval_s=5.0,
+        control_api_key="demo-key",
+        deploy_mode="public",
+    )
+    with TestClient(app) as client:
+        h = client.get("/health").json()
+        assert h["deploy_mode"] == "public"
+        assert h["control_required"] is True
+
+        assert client.post("/control/verify", headers={"X-API-Key": "wrong"}).status_code == 401
+        assert client.post("/control/verify", headers={"X-API-Key": "demo-key"}).status_code == 200
+
+    # Auto-expiry in ScenarioManager
+    sm = ScenarioManager(ramp_in_per_min=1.0, ramp_out_per_min=1.0, auto_expire_s=0.05)
+    sm.trigger("arcing")
+    mods1 = sm.step(1.0)
+    assert mods1.pd_boost_pc > 0.0
+    _time.sleep(0.06)
+    mods2 = sm.step(1.0)
+    assert mods2.pd_boost_pc == 0.0
+    assert sm.active_names() == []

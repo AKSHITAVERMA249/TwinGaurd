@@ -9,6 +9,7 @@ from dataclasses import asdict
 import hashlib
 import logging
 import os
+from pathlib import Path
 import secrets
 import time
 from typing import Any, Literal
@@ -16,7 +17,8 @@ from typing import Any, Literal
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.db import TwinGuardDB
@@ -113,14 +115,22 @@ def create_app(
     rate_limit_per_min: int | None = None,
     max_ws_connections: int | None = None,
     allowed_origins: list[str] | None = None,
+    scenario_auto_expire_s: float | None = None,
 ) -> FastAPI:
-    resolved_db = db_path or os.getenv("TWINGUARD_DB_PATH", "data/twinguard.db")
+    data_dir = os.getenv("DATA_DIR", "data").strip() or "data"
+    resolved_db = db_path or os.getenv("TWINGUARD_DB_PATH") or str(Path(data_dir) / "twinguard.db")
     resolved_tick = tick_interval_s if tick_interval_s is not None else float(os.getenv("TWINGUARD_TICK_S", "2.0"))
     resolved_mode: DataMode = initial_mode or os.getenv("TWINGUARD_MODE", "simulation")  # type: ignore[assignment]
     resolved_deploy = (deploy_mode if deploy_mode is not None else os.getenv("DEPLOY_MODE", "local")).strip().lower()
     resolved_key = (control_api_key if control_api_key is not None else os.getenv("CONTROL_API_KEY", "")).strip()
     resolved_rate = rate_limit_per_min if rate_limit_per_min is not None else int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
     resolved_ws_cap = max_ws_connections if max_ws_connections is not None else int(os.getenv("MAX_WS_CONNECTIONS", "20"))
+    if scenario_auto_expire_s is not None:
+        resolved_expire = scenario_auto_expire_s
+    elif resolved_deploy == "public":
+        resolved_expire = float(os.getenv("SCENARIO_AUTO_EXPIRE_S", "300"))
+    else:
+        resolved_expire = None
 
     if allowed_origins is None:
         raw_origins = os.getenv("ALLOWED_ORIGINS") or os.getenv("CORS_ORIGINS") or "http://localhost:5173,http://127.0.0.1:5173"
@@ -138,6 +148,7 @@ def create_app(
             initial_mode=resolved_mode,
         )
     )
+    sim.scenarios.auto_expire_s = resolved_expire
     # Restore monotonic timestamp & thermal state across restarts
     max_ts = db.get_max_ts(sim.asset.id)
     if max_ts is not None:
@@ -328,7 +339,17 @@ def create_app(
             "mode_reason": sim.mode_reason,
             "tick_count": sim.tick_count,
             "replay_mae_degc": sim.replay.get_mae(),
+            "deploy_mode": resolved_deploy,
+            "control_required": bool(resolved_key or resolved_deploy == "public"),
         }
+
+    @app.post("/control/verify")
+    async def post_control_verify(
+        request: Request,
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    ) -> dict[str, Any]:
+        _authorize_control(request, "control:verify", x_api_key)
+        return {"unlocked": True}
 
     @app.get("/assets")
     async def list_assets() -> list[dict[str, Any]]:
@@ -497,6 +518,24 @@ def create_app(
             ws_manager.disconnect(ws)
         except Exception:
             ws_manager.disconnect(ws)
+
+    # Serve built frontend/dist at "/" with SPA fallback AFTER all API/WS routes
+    dist_dir = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+    index_html = dist_dir / "index.html"
+    if index_html.exists():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+        models_dir = dist_dir / "models"
+        if models_dir.exists():
+            app.mount("/models", StaticFiles(directory=str(models_dir)), name="frontend-models")
+
+        @app.get("/{full_path:path}")
+        async def spa_fallback(full_path: str) -> FileResponse:
+            candidate = (dist_dir / full_path).resolve()
+            if full_path and candidate.is_file() and str(candidate).startswith(str(dist_dir.resolve())):
+                return FileResponse(str(candidate))
+            return FileResponse(str(index_html))
 
     return app
 

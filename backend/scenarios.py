@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import time
 
 VALID_SCENARIOS = {
     "overheat",
@@ -30,11 +31,18 @@ class ScenarioModifiers:
 class ScenarioManager:
     """Manages active fault scenarios with smooth ramping in and out."""
 
-    def __init__(self, ramp_in_per_min: float = 0.35, ramp_out_per_min: float = 0.25) -> None:
+    def __init__(
+        self,
+        ramp_in_per_min: float = 0.35,
+        ramp_out_per_min: float = 0.25,
+        auto_expire_s: float | None = None,
+    ) -> None:
         self.ramp_in_per_min = ramp_in_per_min
         self.ramp_out_per_min = ramp_out_per_min
+        self.auto_expire_s = auto_expire_s
         self._targets: dict[str, float] = {}
         self._intensities: dict[str, float] = {}
+        self._activated_at: dict[str, float] = {}
 
     def trigger(self, name: str) -> list[str]:
         """Activate a scenario or reset all active scenarios."""
@@ -44,10 +52,12 @@ class ScenarioManager:
         if name == "reset":
             for k in list(self._targets.keys()):
                 self._targets[k] = 0.0
+            self._activated_at.clear()
             return self.active_names()
 
         self._targets[name] = 1.0
         self._intensities.setdefault(name, 0.0)
+        self._activated_at[name] = time.monotonic()
         return self.active_names()
 
     def active_names(self) -> list[str]:
@@ -55,6 +65,12 @@ class ScenarioManager:
 
     def step(self, dt_minutes: float) -> ScenarioModifiers:
         """Advance scenario intensities by dt_minutes and return combined modifiers."""
+        if self.auto_expire_s is not None:
+            now = time.monotonic()
+            for name, started in list(self._activated_at.items()):
+                if (now - started) >= self.auto_expire_s:
+                    self._targets[name] = 0.0
+                    self._activated_at.pop(name, None)
         for name in list(set(self._targets.keys()) | set(self._intensities.keys())):
             target = self._targets.get(name, 0.0)
             curr = self._intensities.get(name, 0.0)

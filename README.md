@@ -1,8 +1,8 @@
 # TwinGuard
 Interactive 3D digital twin for a 33/11 kV ONAN power transformer with deterministic thermal/health rules, historian playback, and rule-based diagnostics.
-Demo video: [ADD VIDEO LINK] | Docs: [Research Note](docs/research-note.md) · [AI Note](docs/ai-note.md) · [Demo Script](docs/demo-script.md)
+Live demo: [ADD DEPLOYED URL] | Docs: [Research Note](docs/research-note.md) · [AI Note](docs/ai-note.md)
 
-**Run in 3 commands (macOS/Linux):**
+**Run locally in 3 commands (macOS/Linux):**
 1. `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
 2. `.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000`
 3. `cd frontend && npm install && npm run dev`
@@ -51,6 +51,9 @@ cd frontend; npm install; npm run dev
 docker compose up --build
 ```
 Open `http://localhost:5173`. *(Optional: run `.venv/bin/python scripts/download_ett.py` to enable real ETT CSV replay.)*
+
+## Deployment
+TwinGuard deploys as a single Render Docker web service ([Dockerfile](Dockerfile), [render.yaml](render.yaml)) where FastAPI serves both the API/WebSocket and the built `frontend/dist` on the same origin. Free-tier instances can take up to ~1 minute to wake from a cold start, and ephemeral SQLite data resets on redeploy or sleep (with ~75 simulated minutes of demo history re-seeded automatically on boot). See [docs/deploy.md](docs/deploy.md) for step-by-step instructions.
 
 ## Data Modes (Real vs Synthetic)
 | Mode | Inputs | Quality Badge | Notes |

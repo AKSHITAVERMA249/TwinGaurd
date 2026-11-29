@@ -67,9 +67,13 @@ interface TwinStoreState {
   actionError: string | null;
   forcedStatus: Record<string, PartStatus>;
   controlApiKey: string;
+  controlRequired: boolean;
+  controlUnlocked: boolean;
   isMockMode: boolean;
   isDevMode: boolean;
-  setControlApiKey: (key: string) => void;
+  setControlPolicy: (required: boolean) => void;
+  unlockControlKey: (key: string) => Promise<boolean>;
+  lockControl: () => void;
   setSelectedPart: (partId: string | null) => void;
   setHoveredPart: (partId: string | null) => void;
   setRightTab: (tab: "telemetry" | "alerts") => void;
@@ -123,9 +127,20 @@ export const useTwinStore = create<TwinStoreState>((set, get) => ({
   actionError: null,
   forcedStatus: {},
   controlApiKey: "",
+  controlRequired: false,
+  controlUnlocked: false,
   isMockMode: isMock,
   isDevMode: isDev,
-  setControlApiKey: (controlApiKey) => set({ controlApiKey }),
+  setControlPolicy: (controlRequired) => set({ controlRequired }),
+  unlockControlKey: async (key) => {
+    if (!activeProvider.verifyControlKey) return false;
+    const ok = await activeProvider.verifyControlKey(key);
+    if (ok) {
+      set({ controlApiKey: key, controlUnlocked: true, actionError: null });
+    }
+    return ok;
+  },
+  lockControl: () => set({ controlApiKey: "", controlUnlocked: false }),
   setSelectedPart: (partId) => {
     set({ selectedPartId: partId });
     if (partId) {
@@ -312,6 +327,7 @@ export function useTwinStream() {
         onConnectionChange: (st) => useTwinStore.getState().setConnectionState(st),
         onSchemaError: (err) => useTwinStore.getState().setSchemaError(err),
         onActionError: (err) => useTwinStore.getState().setActionError(err),
+        onControlPolicy: (req) => useTwinStore.getState().setControlPolicy(req),
       });
       if (staleIntervalId === null) {
         staleIntervalId = window.setInterval(() => useTwinStore.getState().checkStale(), 1000);

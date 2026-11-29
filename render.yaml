@@ -1,20 +1,20 @@
 services:
   - type: web
-    name: twinguard-backend
-    runtime: python
+    name: twinguard
+    runtime: docker
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
-      - key: TWINGUARD_MODE
-        value: simulation
       - key: DEPLOY_MODE
         value: public
-      - key: ALLOWED_ORIGINS
-        value: https://your-vercel-app.vercel.app
+      - key: TWINGUARD_MODE
+        value: simulation
+      - key: DATA_DIR
+        value: /app/data
+      - key: SCENARIO_AUTO_EXPIRE_S
+        value: "300"
       - key: CONTROL_API_KEY
-        generateValue: true
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

@@ -17,6 +17,7 @@ export function App() {
     scrubTs,
     schemaError,
     thermalView,
+    connectionState,
   } = useTwinStream();
 
   useEffect(() => {
@@ -34,6 +35,11 @@ export function App() {
     );
   }
 
+  const isWaking =
+    !message &&
+    !isMockMode &&
+    (connectionState === "CONNECTING" || connectionState === "RECONNECTING");
+
   const isAutoFallback =
     message?.mode === "replay" &&
     message.mode_reason.toLowerCase().includes("live fetch failed");
@@ -47,8 +53,13 @@ export function App() {
     <div className="tg-shell">
       <TopBar partMapEntries={partMap.parts} />
 
-      {(isMockMode || isHistorical || schemaError || isAutoFallback) && (
+      {(isWaking || isMockMode || isHistorical || schemaError || isAutoFallback) && (
         <div className="tg-banner-strip">
+          {isWaking && (
+            <span className="tg-banner tg-banner--warn">
+              Waking up the server. Free hosting can take up to a minute.
+            </span>
+          )}
           {isHistorical && (
             <span className="tg-banner tg-banner--warn">
               HISTORICAL PLAYBACK (ts = {scrubTs?.toFixed(0) ?? message?.ts ?? "—"}s) — LIVE STREAM BUFFERING IN BACKGROUND

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { PRIMARY_PART_SENSOR } from "../data/sensorMeta";
 import { useTwinStream } from "../store/useTwinStream";
 import type { DataMode, PartMapEntry } from "../types/twin";
@@ -22,19 +23,22 @@ export function AssetTree({ partMapEntries }: AssetTreeProps) {
     selectedPartId,
     isStale,
     isMockMode,
-    isDevMode,
-    controlApiKey,
+    controlRequired,
+    controlUnlocked,
     actionError,
-    setControlApiKey,
+    unlockControlKey,
+    lockControl,
     setSelectedPart,
     setMode,
     triggerScenario,
   } = useTwinStream();
+  const [keyInput, setKeyInput] = useState("");
 
   const monitoredParts = partMapEntries.filter((p) => !p.decorative);
   const currentMode = message?.mode ?? "simulation";
   const activeScenarios = new Set(message?.active_scenarios ?? []);
-  const scenariosEnabled = !isMockMode && currentMode === "simulation";
+  const isLocked = controlRequired && !controlUnlocked;
+  const scenariosEnabled = !isMockMode && !isLocked && currentMode === "simulation";
 
   return (
     <aside className="tg-left">
@@ -56,24 +60,54 @@ export function AssetTree({ partMapEntries }: AssetTreeProps) {
 
       <div className="tg-section-head">Simulation Controls</div>
       <div className="tg-controls-box">
-        {isDevMode && (
-          <input
-            type="password"
-            aria-label="Control API Key"
-            placeholder="X-API-Key (in memory only)"
-            className="tg-select"
-            value={controlApiKey}
-            onChange={(e) => setControlApiKey(e.target.value)}
-          />
+        {isLocked ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div className="tg-mode-reason" style={{ whiteSpace: "normal" }}>
+              Fault injection is locked. The key is in the submission email.
+            </div>
+            <div style={{ display: "flex", gap: 4 }}>
+              <input
+                type="password"
+                aria-label="Control API Key"
+                placeholder="Enter key"
+                className="tg-select"
+                style={{ flex: 1, minWidth: 0 }}
+                value={keyInput}
+                onChange={(e) => setKeyInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="tg-btn tg-btn--sm"
+                onClick={() => void unlockControlKey(keyInput)}
+              >
+                Unlock
+              </button>
+            </div>
+          </div>
+        ) : (
+          controlRequired && (
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span className="tg-mode-reason">Controls unlocked (session memory)</span>
+              <button type="button" className="tg-btn tg-btn--sm" onClick={lockControl}>
+                Lock
+              </button>
+            </div>
+          )
         )}
         <div className="tg-controls-row">
           {(["live", "replay", "simulation"] as DataMode[]).map((m) => (
             <button
               key={m}
               type="button"
-              disabled={isMockMode}
+              disabled={isMockMode || isLocked}
               className={`tg-btn tg-btn--sm ${currentMode === m ? "tg-btn--active" : ""}`}
-              title={isMockMode ? "Disabled in ?mock=1 mode" : `Switch backend to ${m} mode`}
+              title={
+                isLocked
+                  ? "Unlock with key first"
+                  : isMockMode
+                    ? "Disabled in ?mock=1 mode"
+                    : `Switch backend to ${m} mode`
+              }
               onClick={() => void setMode(m).catch(() => {})}
             >
               {m.toUpperCase()}
