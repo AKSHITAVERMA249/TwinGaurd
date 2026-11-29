@@ -77,14 +77,15 @@ class GeminiReworder:
         self,
         api_key: str | None = None,
         model: str | None = None,
-        timeout_s: float = 4.0,
+        timeout_s: float = 12.0,
         cache_ttl_s: float = 120.0,
         min_interval_s: float = 2.0,
         rejection_log_path: str | Path = "logs/explain_rejections.jsonl",
         client_fn: Callable[[str, str, str], str] | None = None,
     ) -> None:
         self.api_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "").strip()
-        self.model = model if model is not None else os.getenv("GEMINI_MODEL", "").strip()
+        configured_model = os.getenv("GEMINI_MODEL", "").strip() if model is None else model
+        self.model = configured_model or "gemini-3.5-flash-lite"
         self.timeout_s = timeout_s
         self.cache_ttl_s = cache_ttl_s
         self.min_interval_s = min_interval_s
@@ -122,16 +123,33 @@ class GeminiReworder:
         from google.genai import types
 
         client = genai.Client(api_key=self.api_key)
-        resp = client.models.generate_content(
-            model=model,
-            contents=user_json,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=0.2,
-                max_output_tokens=200,
-            ),
+        target_model = model or "gemini-3.5-flash-lite"
+        config = types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            temperature=0.2,
+            max_output_tokens=200,
         )
-        return str(resp.text or "")
+        try:
+            resp = client.models.generate_content(
+                model=target_model,
+                contents=user_json,
+                config=config,
+            )
+            return str(resp.text or "")
+        except Exception as exc:
+            if target_model != "gemini-3.5-flash-lite":
+                logger.warning(
+                    "Gemini model '%s' failed (%s); trying fallback to gemini-3.5-flash-lite",
+                    target_model,
+                    exc,
+                )
+                resp = client.models.generate_content(
+                    model="gemini-3.5-flash-lite",
+                    contents=user_json,
+                    config=config,
+                )
+                return str(resp.text or "")
+            raise
 
     async def reword(self, explanation: dict[str, Any]) -> dict[str, Any]:
         """Return explanation dict updated with AI wording or safe rule-based fallback."""

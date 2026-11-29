@@ -38,7 +38,18 @@ export function AssetTree({ partMapEntries }: AssetTreeProps) {
   const currentMode = message?.mode ?? "simulation";
   const activeScenarios = new Set(message?.active_scenarios ?? []);
   const isLocked = controlRequired && !controlUnlocked;
-  const scenariosEnabled = !isMockMode && !isLocked && currentMode === "simulation";
+  const scenariosEnabled = !isMockMode && !isLocked;
+
+  const handleTriggerScenario = async (sc: string) => {
+    try {
+      if (currentMode !== "simulation") {
+        await setMode("simulation");
+      }
+      await triggerScenario(sc);
+    } catch {
+      // actionError in store handles feedback
+    }
+  };
 
   return (
     <aside className="tg-left">
@@ -128,11 +139,15 @@ export function AssetTree({ partMapEntries }: AssetTreeProps) {
                 disabled={!scenariosEnabled}
                 className={`tg-btn tg-btn--sm ${isActive ? "tg-btn--warn" : ""}`}
                 title={
-                  scenariosEnabled
-                    ? `Trigger ${sc} scenario`
-                    : "Scenarios apply in simulation mode only"
+                  isLocked
+                    ? "Unlock with key first"
+                    : isMockMode
+                      ? "Disabled in ?mock=1 mode"
+                      : currentMode !== "simulation"
+                        ? `Switch to simulation and trigger ${sc}`
+                        : `Trigger ${sc} scenario`
                 }
-                onClick={() => void triggerScenario(sc).catch(() => {})}
+                onClick={() => void handleTriggerScenario(sc)}
               >
                 {sc}
               </button>
