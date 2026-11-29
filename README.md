@@ -1,6 +1,6 @@
 # TwinGuard
 Interactive 3D digital twin for a 33/11 kV ONAN power transformer with deterministic thermal/health rules, historian playback, and rule-based diagnostics.
-Live demo: [ADD DEPLOYED URL] | Docs: [Research Note](docs/research-note.md) · [AI Note](docs/ai-note.md)
+Live demo: https://twinguard-nqt3.onrender.com | Docs: [Research Note](docs/research-note.md) · [AI Note](docs/ai-note.md)
 
 **Run locally in 3 commands (macOS/Linux):**
 1. `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
