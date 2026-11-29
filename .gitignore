@@ -10,7 +10,7 @@ __pycache__/
 .DS_Store
 
 # Downloaded datasets & local SQLite DBs
-data/
+/data/
 *.db
 logs/
 
